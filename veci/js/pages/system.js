@@ -8,10 +8,11 @@ export default {
 	icon: 'system',
 
 	async render({ api, state, root, toast, confirm }) {
-		const [board, info, health] = await Promise.all([
+		const [board, info, health, systemLogs] = await Promise.all([
 			api.board(),
 			api.systemInfo(),
-			api.veci('health').catch(() => ({}))
+			api.veci('health').catch(() => ({})),
+			api.veci('logs', { source: 'system', limit: 150 }).catch(() => ({ source: 'system', output: 'Logs are unavailable.' }))
 		]);
 		const memory = formatMemory(info.memory || {});
 		const model = board.model || board.board_name || 'OpenWrt Router';
@@ -53,6 +54,19 @@ export default {
 				</article>
 			</div>
 
+			<article class="panel system-log-panel">
+				<div class="panel-heading">
+					<div><p class="eyebrow">LOGS</p><h3>Router events</h3></div>
+					<div class="log-controls">
+						<button class="button button-compact button-primary" data-log-source="system" type="button">System</button>
+						<button class="button button-compact button-secondary" data-log-source="kernel" type="button">Kernel</button>
+						<button class="button button-compact button-secondary" id="refresh-logs" type="button">Refresh</button>
+					</div>
+				</div>
+				<pre id="system-log-output" class="system-log-output">${escapeHtml(systemLogs.output || 'No log entries.')}</pre>
+				<p class="panel-copy">VeCI loads only the newest 150 lines to keep memory usage low on small routers.</p>
+			</article>
+
 			<article class="panel danger-panel">
 				<div class="panel-heading">
 					<div><p class="eyebrow">POWER</p><h3>Restart router</h3></div>
@@ -61,6 +75,32 @@ export default {
 				<p class="panel-copy">The router will disconnect clients temporarily while OpenWrt restarts.</p>
 			</article>
 		`;
+
+		let activeSource = 'system';
+		const output = root.querySelector('#system-log-output');
+		const sourceButtons = [...root.querySelectorAll('[data-log-source]')];
+		const refreshButton = root.querySelector('#refresh-logs');
+
+		const loadLogs = async source => {
+			activeSource = source;
+			setBusy(refreshButton, true, 'Loading…');
+			try {
+				const result = await api.veci('logs', { source, limit: 150 });
+				output.textContent = result.output || 'No log entries.';
+				sourceButtons.forEach(button => {
+					const selected = button.dataset.logSource === activeSource;
+					button.classList.toggle('button-primary', selected);
+					button.classList.toggle('button-secondary', !selected);
+				});
+			} catch (error) {
+				toast(error.message || 'Could not load router logs.', 'error');
+			} finally {
+				setBusy(refreshButton, false);
+			}
+		};
+
+		sourceButtons.forEach(button => button.addEventListener('click', () => loadLogs(button.dataset.logSource)));
+		refreshButton.addEventListener('click', () => loadLogs(activeSource));
 
 		const reboot = root.querySelector('#reboot-router');
 		reboot.addEventListener('click', async () => {

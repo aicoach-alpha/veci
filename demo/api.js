@@ -359,6 +359,13 @@ export class VeciApi {
 
 	async veci(method, params = {}) {
 		await wait(50);
+		if (method === 'logs') {
+			const source = params.source === 'kernel' ? 'kernel' : 'system';
+			const output = source === 'kernel'
+				? '[    0.000000] Linux version 6.12.94\n[    4.812341] mt76_wmac 10300000.wmac: ASIC revision: 76280001\n[   15.331020] usb0: link becomes ready'
+				: 'Oct  7 12:01:22 VeCI-Demo daemon.notice netifd: Interface lte is now up\nOct  7 12:01:24 VeCI-Demo daemon.info dnsmasq: started\nOct  7 12:01:31 VeCI-Demo daemon.notice hostapd: phy0-ap0: AP-ENABLED';
+			return { source, limit: params.limit || 150, output };
+		}
 		if (method === 'diagnostic') {
 			const target = params.target || '1.1.1.1';
 			if (params.tool === 'traceroute') {

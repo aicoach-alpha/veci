@@ -139,6 +139,46 @@ method_diagnostic() {
 	json_dump
 }
 
+method_logs() {
+	input=$(cat)
+	source=$(printf '%s' "$input" | jsonfilter -e '@.source' 2>/dev/null)
+	limit=$(printf '%s' "$input" | jsonfilter -e '@.limit' 2>/dev/null)
+
+	case "$source" in
+		system|kernel) ;;
+		*) source=system ;;
+	esac
+	case "$limit" in
+		''|*[!0-9]*) limit=150 ;;
+	esac
+	[ "$limit" -lt 50 ] && limit=50
+	[ "$limit" -gt 250 ] && limit=250
+
+	case "$source" in
+		system)
+			if command -v logread >/dev/null 2>&1; then
+				output=$(logread 2>/dev/null | tail -n "$limit")
+			else
+				output='logread is not available'
+			fi
+			;;
+		kernel)
+			if command -v dmesg >/dev/null 2>&1; then
+				output=$(dmesg 2>/dev/null | tail -n "$limit")
+			else
+				output='dmesg is not available'
+			fi
+			;;
+	esac
+
+	. /usr/share/libubox/jshn.sh
+	json_init
+	json_add_string source "$source"
+	json_add_int limit "$limit"
+	json_add_string output "$output"
+	json_dump
+}
+
 method_service_action() {
 	input=$(cat)
 	service=$(printf '%s' "$input" | jsonfilter -e '@.service')
@@ -181,7 +221,7 @@ method_wifi_reload() {
 
 case "$1" in
 	list)
-		printf '{ "capabilities": {}, "clients": {}, "networkInventory": {}, "health": {}, "diagnostic": { "tool": "str", "target": "str" }, "serviceAction": { "service": "str", "action": "str" }, "wifiReload": {} }\n'
+		printf '{ "capabilities": {}, "clients": {}, "networkInventory": {}, "health": {}, "logs": { "source": "str", "limit": "int" }, "diagnostic": { "tool": "str", "target": "str" }, "serviceAction": { "service": "str", "action": "str" }, "wifiReload": {} }\n'
 		;;
 	call)
 		case "$2" in
@@ -189,6 +229,7 @@ case "$1" in
 			clients) method_clients ;;
 			networkInventory) method_network_inventory ;;
 			health) method_health ;;
+			logs) method_logs ;;
 			diagnostic) method_diagnostic ;;
 			serviceAction) method_service_action ;;
 			wifiReload) method_wifi_reload ;;
